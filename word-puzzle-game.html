@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>لعبة الكلمة السرية</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Tajawal:wght@400;500;700;900&display=swap');
+
+:root {
+  --bg: #0a0a14;
+  --surface: #13132a;
+  --card: #0f1228;
+  --gold: #f0d060;
+  --gold-glow: rgba(240,208,96,0.25);
+  --teal: #22d3ee;
+  --teal-dim: #0891b2;
+  --rose: #f87171;
+  --green: #4ade80;
+  --purple: #a78bfa;
+  --text: #e8e8f4;
+  --muted: #6b7280;
+  --border: #1e2040;
+  --border-light: #2a2d50;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Cairo', sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 16px 14px 80px;
+  position: relative;
+}
+
+/* Starfield */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(1px 1px at 20% 30%, rgba(240,208,96,.6) 0%, transparent 100%),
+    radial-gradient(1px 1px at 80% 15%, rgba(34,211,238,.5) 0%, transparent 100%),
+    radial-gradient(1px 1px at 50% 70%, rgba(167,139,250,.5) 0%, transparent 100%),
+    radial-gradient(1px 1px at 10% 80%, rgba(240,208,96,.4) 0%, transparent 100%),
+    radial-gradient(1px 1px at 90% 60%, rgba(34,211,238,.4) 0%, transparent 100%),
+    radial-gradient(1px 1px at 35% 50%, rgba(167,139,250,.3) 0%, transparent 100%),
+    radial-gradient(1px 1px at 65% 40%, rgba(240,208,96,.3) 0%, transparent 100%),
+    radial-gradient(circle at 50% 0%, rgba(34,211,238,.05) 0%, transparent 60%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.container {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 780px;
+}
+
+/* ── Header ── */
+header { text-align: center; padding: 28px 0 20px; }
+
+.eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 5px;
+  color: var(--teal);
+  margin-bottom: 10px;
+  text-transform: uppercase;
+  opacity: .8;
+}
+
+h1 {
+  font-size: clamp(26px, 5.5vw, 42px);
+  font-weight: 900;
+  color: var(--gold);
+  line-height: 1.1;
+  text-shadow: 0 0 48px var(--gold-glow);
+  margin-bottom: 8px;
+}
+
+.subtitle {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* ── Progress ── */
+.prog-wrap {
+  margin: 18px 0 22px;
+  background: var(--border);
+  border-radius: 99px;
+  height: 5px;
+  overflow: hidden;
+}
+.prog-bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--teal-dim), var(--gold));
+  border-radius: 99px;
+  transition: width .6s cubic-bezier(.4,0,.2,1);
+}
+.prog-label {
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 6px;
+  letter-spacing: 1px;
+}
+
+/* ── Card base ── */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border-light);
+  border-radius: 20px;
+  padding: 22px 20px;
+  margin-bottom: 18px;
+  position: relative;
+  overflow: hidden;
+}
+.card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2.5px;
+}
+.card.c-grid::before  { background: linear-gradient(90deg, var(--teal), var(--gold), var(--purple)); }
+.card.c-clues::before { background: linear-gradient(90deg, var(--gold), var(--rose)); }
+.card.c-secret::before{ background: linear-gradient(90deg, var(--purple), var(--teal)); }
+
+.card-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  color: var(--muted);
+  text-align: center;
+  margin-bottom: 16px;
+  text-transform: uppercase;
+}
+
+/* ── Letter grid 8×7=56 cells ── */
+.letter-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+  user-select: none;
+  direction: rtl;
+}
+
+.cell {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(15px, 3.5vw, 22px);
+  font-weight: 700;
+  font-family: 'Tajawal', sans-serif;
+  background: var(--surface);
+  border: 1.5px solid var(--border-light);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all .13s ease;
+  position: relative;
+}
+.cell:hover:not(.found) {
+  border-color: var(--teal);
+  transform: scale(1.06);
+  background: rgba(34,211,238,.08);
+}
+.cell.selecting {
+  background: rgba(34,211,238,.18);
+  border-color: var(--teal);
+  color: var(--teal);
+  transform: scale(1.1);
+  box-shadow: 0 0 12px rgba(34,211,238,.25);
+}
+.cell.found {
+  background: rgba(74,222,128,.12);
+  border-color: var(--green);
+  color: var(--green);
+  cursor: default;
+}
+.cell.found:hover { transform: none; }
+
+/* Selected display */
+.sel-display {
+  margin-top: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+  padding: 11px 16px;
+  text-align: center;
+  font-family: 'Tajawal', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--teal);
+  letter-spacing: 5px;
+  min-height: 46px;
+  transition: color .2s, border-color .2s;
+}
+.sel-display.wrong {
+  animation: shake .4s ease;
+  color: var(--rose);
+  border-color: var(--rose);
+}
+@keyframes shake {
+  0%,100%{ transform:translateX(0); }
+  20%,60%{ transform:translateX(-7px); }
+  40%,80%{ transform:translateX(7px); }
+}
+
+/* Buttons */
+.btn-row {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 13px;
+}
+.btn-ok {
+  background: linear-gradient(135deg, var(--teal-dim), var(--teal));
+  color: var(--bg);
+  border: none;
+  padding: 10px 30px;
+  border-radius: 99px;
+  font-family: 'Cairo', sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  transition: transform .15s, box-shadow .15s;
+}
+.btn-ok:hover { transform: scale(1.05); box-shadow: 0 6px 20px rgba(34,211,238,.3); }
+.btn-clr {
+  background: transparent;
+  color: var(--muted);
+  border: 1.5px solid var(--border-light);
+  padding: 10px 22px;
+  border-radius: 99px;
+  font-family: 'Cairo', sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color .15s, color .15s;
+}
+.btn-clr:hover { border-color: var(--rose); color: var(--rose); }
+
+/* ── Clues ── */
+.clues-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.clue-item {
+  background: var(--surface);
+  border: 1.5px solid var(--border-light);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  transition: border-color .3s, background .3s;
+}
+.clue-item.solved {
+  border-color: var(--green);
+  background: rgba(74,222,128,.08);
+}
+.clue-num {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--border-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-top: 1px;
+}
+.clue-item.solved .clue-num {
+  background: var(--green);
+  color: var(--bg);
+}
+.clue-body { flex: 1; min-width: 0; }
+.clue-hint {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.clue-item.solved .clue-hint { display: none; }
+.clue-answer {
+  display: none;
+  font-family: 'Tajawal', sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--green);
+  letter-spacing: 2px;
+}
+.clue-item.solved .clue-answer { display: block; }
+
+/* ── Secret zone ── */
+.secret-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  text-align: center;
+  letter-spacing: 3px;
+  margin-bottom: 18px;
+  text-transform: uppercase;
+}
+.secret-words {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.secret-word-row {
+  display: flex;
+  gap: 8px;
+  direction: rtl;
+}
+.secret-cell {
+  width: 48px;
+  height: 54px;
+  background: var(--surface);
+  border: 2px solid var(--border-light);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  font-family: 'Tajawal', sans-serif;
+  font-weight: 900;
+  color: transparent;
+  transition: all .5s ease;
+  position: relative;
+}
+.secret-cell .dot {
+  width: 7px; height: 7px;
+  background: var(--border-light);
+  border-radius: 50%;
+}
+.secret-cell.revealed {
+  color: var(--gold);
+  border-color: var(--gold);
+  background: rgba(240,208,96,.1);
+  box-shadow: 0 0 18px rgba(240,208,96,.2);
+  animation: pop .5s ease;
+}
+.secret-cell.revealed .dot { display: none; }
+@keyframes pop {
+  0%   { transform: scale(.7); opacity: 0; }
+  65%  { transform: scale(1.18); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.secret-sep {
+  font-size: 22px;
+  color: var(--border-light);
+  line-height: 54px;
+  font-weight: 900;
+  align-self: center;
+}
+
+/* ── Win overlay ── */
+.win-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(10,10,20,.97);
+  z-index: 200;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+}
+.win-overlay.active { display: flex; }
+.win-emoji { font-size: 70px; margin-bottom: 18px; animation: float 2.2s ease-in-out infinite; }
+@keyframes float {
+  0%,100%{ transform:translateY(0); }
+  50%{ transform:translateY(-14px); }
+}
+.win-h { font-size: clamp(28px, 6vw, 42px); font-weight: 900; color: var(--gold); text-shadow: 0 0 40px var(--gold-glow); margin-bottom: 10px; }
+.win-secret {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  margin: 14px 0 22px;
+}
+.win-word {
+  font-family: 'Tajawal', sans-serif;
+  font-size: clamp(28px, 6vw, 48px);
+  font-weight: 900;
+  color: var(--teal);
+  letter-spacing: 6px;
+  text-shadow: 0 0 28px rgba(34,211,238,.4);
+}
+.win-dot { font-size: 28px; color: var(--gold); }
+.win-sub { color: var(--muted); font-size: 15px; max-width: 300px; line-height: 1.7; margin-bottom: 28px; }
+.btn-restart {
+  background: linear-gradient(135deg, #0891b2, var(--teal));
+  color: var(--bg);
+  border: none;
+  padding: 13px 36px;
+  border-radius: 99px;
+  font-family: 'Cairo', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform .15s, box-shadow .15s;
+}
+.btn-restart:hover { transform: scale(1.05); box-shadow: 0 8px 24px rgba(34,211,238,.35); }
+
+/* Fireworks */
+.fw { position: fixed; pointer-events: none; z-index: 199; }
+.sp {
+  position: absolute;
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  animation: sp 1.1s ease-out forwards;
+}
+@keyframes sp {
+  0%   { transform: translate(0,0) scale(1); opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; }
+}
+
+/* Instructions */
+.instructions {
+  background: rgba(34,211,238,.05);
+  border: 1px solid rgba(34,211,238,.15);
+  border-radius: 12px;
+  padding: 12px 16px;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.9;
+  text-align: center;
+  margin-bottom: 18px;
+}
+.instructions b { color: var(--teal); }
+
+@media (max-width: 480px) {
+  .clues-grid { grid-template-columns: 1fr; }
+  .letter-grid { grid-template-columns: repeat(7, 1fr); }
+  .secret-cell { width: 40px; height: 46px; font-size: 21px; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="eyebrow">لعبة ألغاز</div>
+    <h1>الكلمة السرية 🔐</h1>
+    <p class="subtitle">أجد العشر كلمات واكشف السر المخفي!</p>
+  </header>
+
+  <div class="instructions">
+    <b>طريقة اللعب:</b> اضغط على الحروف بالترتيب لتكوّن كلمة ← ثم اضغط <b>✓ تأكيد</b><br>
+    كل كلمة صحيحة تكشف حرفاً من الكلمة السرية المكوّنة من كلمتين ✨
+  </div>
+
+  <div class="prog-wrap">
+    <div class="prog-bar" id="progBar"></div>
+  </div>
+  <div class="prog-label" id="progLabel">0 / 10 كلمات</div>
+
+  <!-- Grid -->
+  <div class="card c-grid">
+    <div class="card-title">شبكة الحروف · ٨ × ٧</div>
+    <div class="letter-grid" id="letterGrid"></div>
+    <div class="sel-display" id="selDisplay">—</div>
+    <div class="btn-row">
+      <button class="btn-ok" onclick="confirmWord()">✓ تأكيد</button>
+      <button class="btn-clr" onclick="clearSel()">✗ مسح</button>
+    </div>
+  </div>
+
+  <!-- Clues -->
+  <div class="card c-clues">
+    <div class="card-title">🔍 الأدلة العشرة</div>
+    <div class="clues-grid" id="cluesList"></div>
+  </div>
+
+  <!-- Secret -->
+  <div class="card c-secret">
+    <div class="secret-title">⭐ الكلمة السرية</div>
+    <div class="secret-words" id="secretWords"></div>
+  </div>
+
+</div>
+
+<!-- Win -->
+<div class="win-overlay" id="winOverlay">
+  <div class="win-emoji">🏆</div>
+  <div class="win-h">رائع جداً!</div>
+  <div class="win-secret">
+    <div class="win-word">بياعة</div>
+    <div class="win-dot">·</div>
+    <div class="win-word">ساجو</div>
+  </div>
+  <p class="win-sub">لقد اكتشفت الكلمة السرية من كلمتين! أنت بطل الألغاز 🌟</p>
+  <button class="btn-restart" onclick="restartGame()">🔄 العب مجدداً</button>
+</div>
+
+<script>
+/*
+  السر: ساجو بياعة
+  ساجو = س ا ج و  (4 حروف)
+  بياعة = ب ي ا ع ة (5 حروف)
+  المجموع = 9 حروف + فراغ بين الكلمتين
+
+  10 ألغاز، كل لغز يكشف حرفاً واحداً بالترتيب:
+  1→س  2→ا  3→ج  4→و  | 5→ب  6→ي  7→ا  8→ع  9→ة  (9 حروف من 9 ألغاز)
+  اللغز العاشر يضيء إشارة النجوح / ليس له حرف
+  
+  في الواقع نعطيه حرف إضافي (نجمة أو رمز للإكمال)
+  — سنجعل اللغز 10 يكمل آخر حرف ة ونعطي لغز 9 → ع ولغز 10 → ة
+  
+  ترتيب كشف الحروف:
+  ساجو: س(0) ا(1) ج(2) و(3)
+  بياعة: ب(4) ي(5) ا(6) ع(7) ة(8)
+  اللغز 10 → حرف إضافي أو يكشف الكلمة كاملة
+  
+  سنقسم: 5 ألغاز للكلمة الأولى ساجو.. لكن ساجو 4 حروف فقط
+  إذن: 4 ألغاز تكشف ساجو + 5 ألغاز تكشف بياعة + لغز 10 يكشف النهاية
+  لنجعل اللغز 5 يكشف حرف اضافي أو نعتمد النمط الآتي:
+  
+  ساجو (4 حروف) ← أول 4 ألغاز
+  بياعة (5 حروف) ← ألغاز 5-9
+  اللغز 10: يكشف كل شيء معاً (بريق نهائي)
+*/
+
+// ─── الألغاز العشرة + حروف السر ──────────────────────────
+// SECRET: ساجو · بياعة
+// Word 1 (ساجو): indices 0-3 → letters س ا ج و
+// Word 2 (بياعة): indices 4-8 → letters ب ي ا ع ة
+// Puzzle 10 → final reveal (no new letter, just triggers win)
+
+const PUZZLES = [
+  // --- يكشفن ساجو ---
+  { id:0,  word:'سحاب',   hint:'يتجمع في السماء ويجلب المطر والظل',           si:0, sl:'س', grp:'word1' },
+  { id:1,  word:'انتصار', hint:'الفوز في المعركة أو المنافسة بعد جهد',         si:1, sl:'ا', grp:'word1' },
+  { id:2,  word:'جواد',   hint:'حيوان نبيل سريع يُركب في السباقات',            si:2, sl:'ج', grp:'word1' },
+  { id:3,  word:'وردة',   hint:'زهرة جميلة ذات رائحة عطرة رمز الحب',          si:3, sl:'و', grp:'word1' },
+  // --- يكشفن بياعة ---
+  { id:4,  word:'برتقال', hint:'فاكهة برتقالية اللون غنية بفيتامين ج',         si:4, sl:'ب', grp:'word2' },
+  { id:5,  word:'يمامة',  hint:'طائر أبيض ناعم يرمز للسلام والمحبة',           si:5, sl:'ي', grp:'word2' },
+  { id:6,  word:'احلام',  hint:'صور تراها وأنت نائم في الليل',                 si:6, sl:'ا', grp:'word2' },
+  { id:7,  word:'عصفور',  hint:'طائر صغير يغني في الصباح على الأشجار',         si:7, sl:'ع', grp:'word2' },
+  { id:8,  word:'ةمغامر', hint:'رحلة شيقة مليئة بالمخاطر والاكتشافات',        si:8, sl:'ة', grp:'word2' },
+  // --- الختام ---
+  { id:9,  word:'نجمة',   hint:'تلمع في السماء ليلاً وتبدو كنقطة ضوء صغيرة', si:-1, sl:null, grp:'final' },
+];
+
+// إصلاح كلمة مغامرة (الترتيب الصحيح)
+PUZZLES[8].word = 'مغامرة';
+
+// ─── الشبكة (8 × 7 = 56 خلية) ────────────────────────────────
+// نضع حروف الكلمات في مواضع محددة + حروف تشويش
+// الكلمات: سحاب، انتصار، جواد، وردة، برتقال، يمامة، احلام، عصفور، مغامرة، نجمة
+// إجمالي حروف الكلمات = 5+7+4+4+7+5+5+6+6+4 = 53 حرف
+// عدد الخلايا = 56 ← 3 حروف تشويش إضافية
+
+// خريطة مواضع كل كلمة في الشبكة (أرقام الخلايا 0-55)
+// نرتبها بشكل يجعل الحروف المتقاطعة منطقية
+const WORD_POSITIONS = {
+  'سحاب':    [0,  1,  2,  3,  4],         // row0: ب ا ح س ... (RTL)
+  'انتصار':  [5,  6,  7,  8,  9,  10, 11], // row0-1
+  'جواد':    [12, 13, 14, 15],
+  'وردة':    [16, 17, 18, 19],
+  'برتقال':  [20, 21, 22, 23, 24, 25, 26],
+  'يمامة':   [27, 28, 29, 30, 31, 32],
+  'احلام':   [33, 34, 35, 36, 37],
+  'عصفور':   [38, 39, 40, 41, 42, 43],
+  'مغامرة':  [44, 45, 46, 47, 48, 49],
+  'نجمة':    [50, 51, 52, 53],
+};
+// الخلايا 54,55 = حروف تشويش
+
+// نبني مصفوفة 56 حرف
+function buildAllLetters() {
+  const arr = new Array(56).fill('');
+  
+  // حروف كل كلمة بترتيب RTL (الكلمة تُكتب من اليمين لليسار)
+  const words = [
+    'سحاب','انتصار','جواد','وردة',
+    'برتقال','يمامة','احلام','عصفور','مغامرة','نجمة'
+  ];
+  
+  words.forEach(w => {
+    const positions = WORD_POSITIONS[w];
+    const letters = w.split('');
+    letters.forEach((ch, i) => {
+      arr[positions[i]] = ch;
+    });
+  });
+  
+  // ملء الفراغات بحروف تشويش
+  const fillers = ['ط','ق','خ'];
+  let fi = 0;
+  arr.forEach((v, i) => {
+    if (!v) arr[i] = fillers[fi++ % fillers.length];
+  });
+  return arr;
+}
+
+const ALL_LETTERS = buildAllLetters();
+
+// ─── الحالة ───────────────────────────────────────────────────
+let selected = [];
+let solved = new Set();
+let foundCells = new Set();
+
+// السر: ساجو (word1) + بياعة (word2)
+const SECRET = {
+  word1: ['س','ا','ج','و'],
+  word2: ['ب','ي','ا','ع','ة']
+};
+
+// ─── بناء شبكة الحروف ─────────────────────────────────────────
+function renderGrid() {
+  const grid = document.getElementById('letterGrid');
+  grid.innerHTML = '';
+  ALL_LETTERS.forEach((letter, i) => {
+    const cell = document.createElement('div');
+    cell.className = 'cell' + (foundCells.has(i) ? ' found' : '');
+    cell.textContent = letter;
+    cell.dataset.i = i;
+    cell.addEventListener('click', () => onCellClick(i, letter));
+    grid.appendChild(cell);
+  });
+}
+
+function getCell(i) { return document.querySelector(`.cell[data-i="${i}"]`); }
+
+// ─── اختيار الحروف ─────────────────────────────────────────────
+function onCellClick(i, letter) {
+  if (foundCells.has(i)) return;
+  const idx = selected.findIndex(s => s.i === i);
+  const cell = getCell(i);
+  if (idx !== -1) {
+    selected.splice(idx, 1);
+    cell.classList.remove('selecting');
+  } else {
+    selected.push({ i, letter });
+    cell.classList.add('selecting');
+  }
+  updateDisplay();
+}
+
+function updateDisplay() {
+  const el = document.getElementById('selDisplay');
+  el.textContent = selected.length ? selected.map(s => s.letter).join(' ') : '—';
+  el.classList.remove('wrong');
+}
+
+function clearSel() {
+  selected.forEach(s => getCell(s.i)?.classList.remove('selecting'));
+  selected = [];
+  updateDisplay();
+}
+
+// ─── تأكيد الكلمة ─────────────────────────────────────────────
+function confirmWord() {
+  const word = selected.map(s => s.letter).join('');
+  const puzzle = PUZZLES.find(p => p.word === word && !solved.has(p.id));
+  
+  if (puzzle) {
+    solved.add(puzzle.id);
+    
+    // تلوين الخلايا
+    selected.forEach(s => {
+      foundCells.add(s.i);
+      const c = getCell(s.i);
+      if (c) { c.classList.remove('selecting'); c.classList.add('found'); }
+    });
+    selected = [];
+    updateDisplay();
+    
+    // كشف حرف السر
+    if (puzzle.si >= 0 && puzzle.sl) revealSecretLetter(puzzle.grp, puzzle.si, puzzle.sl);
+    
+    // تحديث الأدلة
+    markClueSolved(puzzle.id);
+    updateProgress();
+    
+    // فوز؟
+    if (solved.size === PUZZLES.length) setTimeout(showWin, 800);
+    
+  } else {
+    const el = document.getElementById('selDisplay');
+    el.classList.add('wrong');
+    setTimeout(clearSel, 450);
+  }
+}
+
+// ─── كشف حروف السر ────────────────────────────────────────────
+function revealSecretLetter(grp, si, letter) {
+  const row = grp === 'word1' ? 0 : 1;
+  const rowEl = document.querySelectorAll('.secret-word-row')[row];
+  if (!rowEl) return;
+  const cells = rowEl.querySelectorAll('.secret-cell');
+  if (cells[si]) {
+    cells[si].textContent = letter;
+    cells[si].classList.add('revealed');
+  }
+}
+
+function buildSecretDisplay() {
+  const container = document.getElementById('secretWords');
+  container.innerHTML = '';
+  
+  // كلمة 1: ساجو
+  const row1 = document.createElement('div');
+  row1.className = 'secret-word-row';
+  SECRET.word1.forEach(() => {
+    const c = document.createElement('div');
+    c.className = 'secret-cell';
+    c.innerHTML = '<div class="dot"></div>';
+    row1.appendChild(c);
+  });
+  
+  // فاصل
+  const sep = document.createElement('div');
+  sep.className = 'secret-sep';
+  sep.textContent = '·';
+  
+  // كلمة 2: بياعة
+  const row2 = document.createElement('div');
+  row2.className = 'secret-word-row';
+  SECRET.word2.forEach(() => {
+    const c = document.createElement('div');
+    c.className = 'secret-cell';
+    c.innerHTML = '<div class="dot"></div>';
+    row2.appendChild(c);
+  });
+  
+  container.appendChild(row1);
+  container.appendChild(sep);
+  container.appendChild(row2);
+}
+
+// ─── الأدلة ────────────────────────────────────────────────────
+function buildClues() {
+  const list = document.getElementById('cluesList');
+  list.innerHTML = '';
+  PUZZLES.forEach((p, idx) => {
+    const item = document.createElement('div');
+    item.className = 'clue-item' + (solved.has(p.id) ? ' solved' : '');
+    item.id = `cl-${p.id}`;
+    item.innerHTML = `
+      <div class="clue-num">${idx + 1}</div>
+      <div class="clue-body">
+        <div class="clue-hint">${p.hint}</div>
+        <div class="clue-answer">${p.word}</div>
+      </div>`;
+    list.appendChild(item);
+  });
+}
+
+function markClueSolved(id) {
+  document.getElementById(`cl-${id}`)?.classList.add('solved');
+}
+
+// ─── التقدم ─────────────────────────────────────────────────────
+function updateProgress() {
+  const pct = (solved.size / PUZZLES.length) * 100;
+  document.getElementById('progBar').style.width = pct + '%';
+  document.getElementById('progLabel').textContent = `${solved.size} / ${PUZZLES.length} كلمات`;
+}
+
+// ─── الفوز ──────────────────────────────────────────────────────
+function showWin() {
+  spawnFireworks();
+  document.getElementById('winOverlay').classList.add('active');
+}
+
+function spawnFireworks() {
+  const colors = ['#f0d060','#22d3ee','#f87171','#4ade80','#a78bfa','#fb923c'];
+  for (let f = 0; f < 8; f++) {
+    setTimeout(() => {
+      const fw = document.createElement('div');
+      fw.className = 'fw';
+      fw.style.left = (10 + Math.random() * 80) + 'vw';
+      fw.style.top  = (10 + Math.random() * 70) + 'vh';
+      document.body.appendChild(fw);
+      for (let s = 0; s < 20; s++) {
+        const sp = document.createElement('div');
+        sp.className = 'sp';
+        const angle = (s / 20) * 2 * Math.PI;
+        const d = 40 + Math.random() * 70;
+        sp.style.setProperty('--dx', Math.cos(angle) * d + 'px');
+        sp.style.setProperty('--dy', Math.sin(angle) * d + 'px');
+        sp.style.background = colors[Math.floor(Math.random() * colors.length)];
+        sp.style.animationDelay = Math.random() * .3 + 's';
+        fw.appendChild(sp);
+      }
+      setTimeout(() => fw.remove(), 1500);
+    }, f * 200);
+  }
+}
+
+function restartGame() {
+  selected = []; solved = new Set(); foundCells = new Set();
+  document.getElementById('winOverlay').classList.remove('active');
+  buildClues();
+  buildSecretDisplay();
+  renderGrid();
+  updateDisplay();
+  updateProgress();
+}
+
+// ─── التهيئة ────────────────────────────────────────────────────
+buildClues();
+buildSecretDisplay();
+renderGrid();
+updateProgress();
+</script>
+</body>
+</html>
